@@ -1,0 +1,112 @@
+import numpy as np
+import matplotlib.pyplot as plt
+import os
+
+print("=" * 60)
+print("Simulation: Entstehung von Planetenringen (Kepler-Scherung)")
+print("=" * 60)
+
+# ============================================
+# 1. PHYSIKALISCHE PARAMETER
+# ============================================
+G = 1.0        # Skalierte Gravitationskonstante
+M = 10000.0    # Masse des zentralen Planeten
+
+num_particles = 400
+R_center = 100.0  # Mittlere Distanz des Sandklumpens zum Planeten
+
+# Erzeuge einen dichten Klumpen aus Sandkörnern
+# Radiale Streuung (Breite des Rings) und winkelmäßige Streuung (Länge des Klumpens)
+np.random.seed(42) # Für reproduzierbare Ergebnisse
+radii = np.random.uniform(R_center - 4, R_center + 4, num_particles)
+angles = np.random.uniform(-0.1, 0.1, num_particles) # Sehr enger Winkel am Anfang
+
+# Startpositionen (Kartesisch)
+x = radii * np.cos(angles)
+y = radii * np.sin(angles)
+
+# Startgeschwindigkeiten (Exakte Kreisbahngeschwindigkeit für jedes Sandkorn: v = sqrt(GM/r))
+v_mag = np.sqrt(G * M / radii)
+vx = -v_mag * np.sin(angles)
+vy = v_mag * np.cos(angles)
+
+# ============================================
+# 2. SIMULATIONSPARAMETER (Euler-Cromer)
+# ============================================
+dt = 0.2
+total_steps = 4000
+
+# Wir speichern die Positionen zu 4 verschiedenen Zeitpunkten, um die Entwicklung zu zeigen
+save_steps = [0, 800, 2000, 3999]
+history_x = []
+history_y = []
+
+print("Berechne Orbits und Scherung der Partikel...")
+
+for step in range(total_steps):
+    # Speichere den aktuellen Zustand, wenn der Zeitpunkt erreicht ist
+    if step in save_steps:
+        history_x.append(x.copy())
+        history_y.append(y.copy())
+    
+    # Abstand zum Zentrum berechnen
+    r_cubed = (x**2 + y**2)**1.5
+    
+    # Beschleunigung (Gravitation) berechnen: a = -GM/r^3 * r_vektor
+    ax = -G * M * x / r_cubed
+    ay = -G * M * y / r_cubed
+    
+    # Symplektischer Euler-Cromer Update (Stabil für Orbits)
+    # 1. Geschwindigkeit updaten
+    vx += ax * dt
+    vy += ay * dt
+    # 2. Position mit der *neuen* Geschwindigkeit updaten
+    x += vx * dt
+    y += vy * dt
+
+# ============================================
+# 3. PLOT DER ZEITLICHEN ENTWICKLUNG (2x2 Grid)
+# ============================================
+fig, axes = plt.subplots(2, 2, figsize=(14, 14))
+
+titles = ['Phase 1: Initialer Sandklumpen', 
+          'Phase 2: Beginnende Dehnung (Scherung)', 
+          'Phase 3: Formation eines Strangs (Spaghettifizierung)', 
+          'Phase 4: Ausbreitung zum Ring']
+
+colors = plt.cm.viridis(np.linspace(0.2, 0.9, num_particles))
+
+for idx, ax in enumerate(axes.flatten()):
+    ax.set_aspect('equal')
+    ax.set_facecolor('#050510') # Dunkler Weltraum-Hintergrund
+    ax.grid(True, color='white', alpha=0.1)
+    
+    ax.set_title(titles[idx], fontweight='bold')
+    ax.set_xlabel('X-Position')
+    ax.set_ylabel('Y-Position')
+    
+    # Feste Achsen-Limits, damit der Zoom-Faktor immer gleich bleibt
+    ax.set_xlim(-130, 130)
+    ax.set_ylim(-130, 130)
+    
+    # Zentraler Planet
+    ax.plot(0, 0, 'o', markersize=30, color='saddlebrown', label='Planet', zorder=10)
+    
+    # Sandkörner plotten.
+    # Wir färben die inneren Körner anders als die äußeren, 
+    # so sieht man perfekt, wie die inneren die äußeren "überholen".
+    ax.scatter(history_x[idx], history_y[idx], s=10, c=radii, cmap='Wistia', alpha=0.8, edgecolors='none', zorder=5)
+
+plt.tight_layout()
+
+# ============================================
+# 4. SPEICHERN FÜR CODE EXPERT
+# ============================================
+os.makedirs('cx_out', exist_ok=True)
+output_path = 'cx_out/ring_entstehung.png'
+plt.savefig(output_path, dpi=150)
+
+print(f"\n✓ Simulation abgeschlossen.")
+print(f"✓ Das Bild mit den 4 Phasen wurde gespeichert unter: {output_path}")
+print("Bitte öffne diese Datei in deinem Code Expert Dateimanager.")
+print("=" * 60)
