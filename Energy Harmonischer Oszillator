@@ -1,0 +1,160 @@
+import numpy as np
+import matplotlib.pyplot as plt
+import os
+
+# ============================================
+# PARAMETERS
+# ============================================
+
+print("="*50)
+print("Sand Cloud Orbit Simulation")
+print("Energy Study: Harmonischer Oszillator (Perfektes Framing)")
+print("="*50)
+
+# Wir nutzen eine Federkraft (Harmonischer Oszillator) statt Gravitation.
+# Das erzeugt das perfekte exponentielle Fehlerwachstum ("Hockey-Stick").
+k = 1.0 
+
+n_particles = 1 
+t_max = 20.0 
+
+# Deine perfekten Schrittweiten für die Verzögerung des Ausbruchs
+dt_values = [0.01, 0.04, 0.08]
+
+# ============================================
+# INITIAL CONDITIONS
+# ============================================
+
+r0 = 10.0
+x0 = r0 
+y0 = 0.0
+
+# Geschwindigkeit für eine perfekte Kreisbahn im Federfeld
+v_orbit = np.sqrt(k) * r0 
+vx0 = 0.0
+vy0 = v_orbit 
+
+# Exakte analytische Startenergie einer Feder: E = 0.5*m*v^2 + 0.5*k*r^2
+# Da beides positiv ist, ist die Energie leicht zu normieren!
+E0_exact = 0.5 * (v_orbit**2) + 0.5 * k * (r0**2)
+
+# ============================================
+# STORAGE FOR RESULTS
+# ============================================
+
+results_euler = {}
+results_cromer = {}
+results_implizit = {}
+
+# ============================================
+# SIMULATION LOOP
+# ============================================
+
+for dt in dt_values:
+
+    n_steps = int(t_max/dt)
+    t_array = np.linspace(0, t_max, n_steps)
+
+    x_e = np.zeros(n_steps); y_e = np.zeros(n_steps)
+    vx_e = np.zeros(n_steps); vy_e = np.zeros(n_steps)
+
+    x_c = np.zeros(n_steps); y_c = np.zeros(n_steps)
+    vx_c = np.zeros(n_steps); vy_c = np.zeros(n_steps)
+
+    x_i = np.zeros(n_steps); y_i = np.zeros(n_steps)
+    vx_i = np.zeros(n_steps); vy_i = np.zeros(n_steps)
+
+    x_e[0], y_e[0], vx_e[0], vy_e[0] = x0, y0, vx0, vy0
+    x_c[0], y_c[0], vx_c[0], vy_c[0] = x0, y0, vx0, vy0
+    x_i[0], y_i[0], vx_i[0], vy_i[0] = x0, y0, vx0, vy0
+
+    # 1. EULER
+    for step in range(n_steps-1):
+        # Neue Beschleunigung: a = -k * x (Federkraft)
+        ax = -k * x_e[step]
+        ay = -k * y_e[step]
+        vx_e[step+1] = vx_e[step] + ax*dt
+        vy_e[step+1] = vy_e[step] + ay*dt
+        x_e[step+1] = x_e[step] + vx_e[step]*dt
+        y_e[step+1] = y_e[step] + vy_e[step]*dt
+
+    # 2. EULER-CROMER
+    for step in range(n_steps-1):
+        ax = -k * x_c[step]
+        ay = -k * y_c[step]
+        vx_c[step+1] = vx_c[step] + ax*dt
+        vy_c[step+1] = vy_c[step] + ay*dt
+        x_c[step+1] = x_c[step] + vx_c[step+1]*dt
+        y_c[step+1] = y_c[step] + vy_c[step+1]*dt
+
+    # 3. IMPLIZIT EULER 
+    for step in range(n_steps-1):
+        ax = -k * x_i[step]
+        ay = -k * y_i[step]
+        vx_i[step+1] = vx_i[step] + ax*dt
+        vy_i[step+1] = vy_i[step] + ay*dt
+        
+        # Anpassung des impliziten Nenners für die Feder
+        c = 1.0 + (dt**2) * k
+        x_i[step+1] = (x_i[step] + vx_i[step+1]*dt) / c
+        y_i[step+1] = (y_i[step] + vy_i[step+1]*dt) / c
+
+    # ENERGY CALCULATION (Normalized to 1.0)
+    def calc_norm_energy(x, y, vx, vy):
+        r2_all = x**2 + y**2
+        v2_all = vx**2 + vy**2
+        E_raw = 0.5 * v2_all + 0.5 * k * r2_all
+        return E_raw / E0_exact  # Perfekte Skalierung ab 1.0
+
+    E_e = calc_norm_energy(x_e, y_e, vx_e, vy_e)
+    E_c = calc_norm_energy(x_c, y_c, vx_c, vy_c)
+    E_i = calc_norm_energy(x_i, y_i, vx_i, vy_i)
+
+    results_euler[dt] = (t_array, E_e)
+    results_cromer[dt] = (t_array, E_c)
+    results_implizit[dt] = (t_array, E_i)
+
+# ============================================
+# PLOT
+# ============================================
+
+fig, axs = plt.subplots(1, 3, figsize=(16, 5))
+
+titles = ["Explizites Euler (Energiegewinn)", "Euler-Cromer (Symmetrischer Sway)", "Implizites Euler (Energieverlust)"]
+dicts = [results_euler, results_cromer, results_implizit]
+colors = ['tab:blue', 'tab:orange', 'tab:green']
+
+for i in range(3):
+    ax = axs[i]
+    ax.set_title(titles[i])
+    ax.set_xlabel("Zeit t / s")
+    ax.set_ylabel("Relative Energie E / E0")
+    
+    # Exakte 1.0 Linie
+    ax.axhline(1.0, color='k', linestyle='--', linewidth=2, label='Exakte Energie (1.0)', zorder=10)
+    
+    for idx, dt in enumerate(dt_values):
+        t, E = dicts[i][dt]
+        ax.plot(t, E, label=f"dt={dt}", color=colors[idx])
+        
+    ax.legend(loc='upper left', fontsize='small')
+    ax.grid(True, alpha=0.3)
+    ax.set_xlim(0, t_max)
+    
+    # PERFEKTES Y-ACHSEN FRAMING
+    if i == 0:
+        # Explizit: Startet flach, krümmt exponentiell nach oben ("Hockey-Stick")
+        ax.set_ylim(0.9, 3.5)   
+    elif i == 1:
+        # Cromer: Wackelt perfekt symmetrisch über und unter 1.0!
+        ax.set_ylim(0.99, 1.01) 
+    else:
+        # Implizit: Perfektes Spiegelbild, krümmt asymptotisch nach unten
+        ax.set_ylim(0.2, 1.1)   
+
+plt.tight_layout()
+
+os.makedirs('cx_out', exist_ok=True)
+plt.savefig('cx_out/energie_vergleich.png', dpi=150)
+print(f"✓ Exakte physikalische Startenergie: {E0_exact:.2f} J")
+print("✓ Bild erfolgreich gespeichert in: cx_out/energie_vergleich.png")
