@@ -1,0 +1,153 @@
+import numpy as np
+import matplotlib.pyplot as plt
+import os
+
+# ============================================
+# PARAMETERS
+# ============================================
+
+print("="*50)
+print("Sand Cloud Orbit Simulation")
+print("Euler vs Euler-Cromer vs Implizit Euler")
+print("="*50)
+
+G = 1.0
+M = 1000.0
+
+# 1 Sandkorn
+n_particles = 1 
+
+# Weiche Schrittweiten für klare, aber sanfte Abweichungen
+dts = [0.01, 0.04, 0.08]
+t_max = float(input("Simulation time [20]: ") or 20)
+
+# ============================================
+# INITIAL CONDITIONS
+# ============================================
+
+r0 = 10.0
+
+# Exakt gleicher Startpunkt
+x0 = r0
+y0 = 0.0
+
+# Orbital velocity
+v_orbit = np.sqrt(G*M/r0)
+
+vx0 = 0.0
+vy0 = v_orbit
+
+# ============================================
+# PLOT SETUP
+# ============================================
+fig, axs = plt.subplots(1, 3, figsize=(15, 5))
+
+for i in range(3):
+    axs[i].scatter(0, 0, color='darkorange', s=200, label='Planet', zorder=10)
+    axs[i].set_aspect("equal")
+    
+axs[0].set_title("Euler (Divergiert)")
+axs[1].set_title("Euler-Cromer (Perfekt, mit Präzession)")
+axs[2].set_title("Implizit Euler (Dämpfung)")
+
+colors = ['tab:blue', 'tab:orange', 'tab:green']
+
+# --- NEU: Zoom-Fenster (Lupe) für Euler-Cromer vorbereiten ---
+# Position: [x0, y0, width, height] als Bruchteil des Hauptgraphen
+axins = axs[1].inset_axes([0.1, 0.6, 0.35, 0.35])
+axins.set_title("Zoom Rand", fontsize=9)
+axins.tick_params(axis='both', which='major', labelsize=7)
+
+# ============================================
+# BERECHNUNG & PLOT (Schleife über dt)
+# ============================================
+
+for idx, dt in enumerate(dts):
+    n_steps = int(t_max/dt)
+
+    # 1D Arrays
+    x_e = np.zeros(n_steps)
+    y_e = np.zeros(n_steps)
+    vx_e = np.zeros(n_steps)
+    vy_e = np.zeros(n_steps)
+
+    x_c = np.zeros(n_steps)
+    y_c = np.zeros(n_steps)
+    vx_c = np.zeros(n_steps)
+    vy_c = np.zeros(n_steps)
+    
+    x_i = np.zeros(n_steps)
+    y_i = np.zeros(n_steps)
+    vx_i = np.zeros(n_steps)
+    vy_i = np.zeros(n_steps)
+
+    x_e[0], y_e[0], vx_e[0], vy_e[0] = x0, y0, vx0, vy0
+    x_c[0], y_c[0], vx_c[0], vy_c[0] = x0, y0, vx0, vy0
+    x_i[0], y_i[0], vx_i[0], vy_i[0] = x0, y0, vx0, vy0
+
+    # ---------------- EULER ----------------
+    for i in range(n_steps-1):
+        r = np.sqrt(x_e[i]**2 + y_e[i]**2)
+        ax = -G*M*x_e[i]/r**3
+        ay = -G*M*y_e[i]/r**3
+        vx_e[i+1] = vx_e[i] + ax*dt
+        vy_e[i+1] = vy_e[i] + ay*dt
+        x_e[i+1] = x_e[i] + vx_e[i]*dt
+        y_e[i+1] = y_e[i] + vy_e[i]*dt
+
+    # ------------- EULER-CROMER -------------
+    for i in range(n_steps-1):
+        r = np.sqrt(x_c[i]**2 + y_c[i]**2)
+        ax = -G*M*x_c[i]/r**3
+        ay = -G*M*y_c[i]/r**3
+        vx_c[i+1] = vx_c[i] + ax*dt
+        vy_c[i+1] = vy_c[i] + ay*dt
+        x_c[i+1] = x_c[i] + vx_c[i+1]*dt
+        y_c[i+1] = y_c[i] + vy_c[i+1]*dt
+
+    # ------------ IMPLIZIT EULER ------------
+    for i in range(n_steps-1):
+        r = np.sqrt(x_i[i]**2 + y_i[i]**2)
+        ax = -G*M*x_i[i]/r**3
+        ay = -G*M*y_i[i]/r**3
+        vx_i[i+1] = vx_i[i] + ax*dt
+        vy_i[i+1] = vy_i[i] + ay*dt
+        c = 1.0 + (dt**2) * (G * M / r**3)
+        x_i[i+1] = (x_i[i] + vx_i[i+1]*dt) / c
+        y_i[i+1] = (y_i[i] + vy_i[i+1]*dt) / c
+
+    # Linien zum Hauptplot hinzufügen
+    label_str = f"dt = {dt}"
+    axs[0].plot(x_e, y_e, alpha=0.8, color=colors[idx], label=label_str)
+    axs[1].plot(x_c, y_c, alpha=0.8, color=colors[idx], label=label_str)
+    axs[2].plot(x_i, y_i, alpha=0.8, color=colors[idx], label=label_str)
+    
+    # --- NEU: Linien auch in die Lupe zeichnen ---
+    axins.plot(x_c, y_c, alpha=0.8, color=colors[idx])
+
+# ============================================
+# FINALIZE
+# ============================================
+
+# Lupen-Bereich definieren (Wir zoomen exakt auf den rechten Rand der Bahn)
+axins.set_xlim(9.5, 10.5)
+axins.set_ylim(-1.5, 1.5)
+# Verbindungs-Linien zeichnen, die zeigen, woher der Zoom kommt
+axs[1].indicate_inset_zoom(axins, edgecolor="black")
+
+for i in range(3):
+    # Legende nach unten links verschieben, damit sie nicht mit der Lupe überlappt
+    if i == 1:
+        axs[i].legend(loc='lower left', fontsize='small')
+    else:
+        axs[i].legend(loc='upper left', fontsize='small')
+        
+    axs[i].set_xlim(-15, 15)
+    axs[i].set_ylim(-15, 15)
+    axs[i].grid(True, alpha=0.3)
+
+plt.tight_layout()
+
+os.makedirs('cx_out', exist_ok=True)
+plt.savefig('cx_out/oszillator_vergleich.png', dpi=150)
+print("\n✓ Bild erfolgreich gespeichert in: cx_out/oszillator_vergleich.png")
